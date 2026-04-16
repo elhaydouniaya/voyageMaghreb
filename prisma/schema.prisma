@@ -1,0 +1,230 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  AGENCE
+  CLIENT
+}
+
+enum TravelRequestStatus {
+  SUBMITTED
+  AI_PROCESSED
+  UNDER_REVIEW
+  MATCH_SUGGESTED
+  ASSIGNED
+  AGENCY_ACCEPTED
+  OFFER_RECEIVED
+  CLIENT_VIEWED
+  CLIENT_CONFIRMED
+  PAYMENT_PENDING
+  PAID
+  IN_PROGRESS
+  CLOSED
+  CANCELLED
+}
+
+enum AssignmentStatus {
+  SUGGESTED
+  ASSIGNED
+  DECLINED
+  ACCEPTED
+}
+
+enum OfferStatus {
+  DRAFT
+  SENT
+  VIEWED
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+model User {
+  id        String   @id @default(uuid())
+  name      String?
+  email     String   @unique
+  password  String
+  role      Role     @default(CLIENT)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  clientProfile        ClientProfile?
+  agency               Agency?
+  statusHistory        TravelRequestStatusHistory[]
+  adminNotes           AdminNote[]
+  auditLogs            AuditLog[]
+}
+
+model ClientProfile {
+  id                String   @id @default(uuid())
+  userId            String?  @unique
+  user              User?    @relation(fields: [userId], references: [id])
+  fullName          String
+  email             String
+  phone             String?
+  preferredLanguage String   @default("fr")
+  country           String?
+  createdAt         DateTime @default(now())
+
+  travelRequests    TravelRequest[]
+}
+
+model Agency {
+  id                 String   @id @default(uuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id])
+  name               String
+  description        String?
+  contactEmail       String
+  contactPhone       String?
+  supportedLanguages String[]
+  coverageZones      String[]
+  specialties        String[]
+  priceRange         String?
+  isActive           Boolean  @default(true)
+  qualityScore       Float    @default(0.0)
+  responseScore      Float    @default(0.0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  assignments        TravelRequestAgencyAssignment[]
+  offers             Offer[]
+}
+
+model TravelRequest {
+  id                    String              @id @default(uuid())
+  clientProfileId       String
+  clientProfile         ClientProfile       @relation(fields: [clientProfileId], references: [id])
+  destination           String
+  dateFlexibility       Boolean             @default(false)
+  startDate             DateTime?
+  endDate               DateTime?
+  durationDays          Int?
+  travelersCount        Int                 @default(1)
+  adultsCount           Int                 @default(1)
+  childrenCount         Int                 @default(0)
+  budgetMin             Float?
+  budgetMax             Float?
+  budgetLevel           String?
+  tripType              String?
+  accommodationPreference String?
+  transportPreference   String?
+  stylePreferences      String[]
+  activities            String[]
+  specialConstraints    String?
+  rawUserInput          String?
+  aiSummary             String?
+  aiTags                String[]
+  aiComplexityScore     Int?
+  status                TravelRequestStatus @default(SUBMITTED)
+  source                String?
+  assignedAgencyCount   Int                 @default(0)
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  statusHistory         TravelRequestStatusHistory[]
+  agencyAssignments     TravelRequestAgencyAssignment[]
+  offers                Offer[]
+  payments              Payment[]
+  adminNotes            AdminNote[]
+}
+
+model TravelRequestStatusHistory {
+  id               String              @id @default(uuid())
+  travelRequestId  String
+  travelRequest    TravelRequest       @relation(fields: [travelRequestId], references: [id])
+  oldStatus        TravelRequestStatus
+  newStatus        TravelRequestStatus
+  changedByUserId  String
+  changedByUser    User                @relation(fields: [changedByUserId], references: [id])
+  note             String?
+  createdAt        DateTime            @default(now())
+}
+
+model TravelRequestAgencyAssignment {
+  id                 String           @id @default(uuid())
+  travelRequestId    String
+  travelRequest      TravelRequest    @relation(fields: [travelRequestId], references: [id])
+  agencyId           String
+  agency             Agency           @relation(fields: [agencyId], references: [id])
+  matchScore         Float?
+  matchReasonSummary String?
+  isSuggested        Boolean          @default(true)
+  isValidatedByAdmin Boolean          @default(false)
+  assignmentStatus   AssignmentStatus @default(SUGGESTED)
+  createdAt          DateTime         @default(now())
+}
+
+model Offer {
+  id               String      @id @default(uuid())
+  travelRequestId  String
+  travelRequest    TravelRequest @relation(fields: [travelRequestId], references: [id])
+  agencyId         String
+  agency           Agency      @relation(fields: [agencyId], references: [id])
+  title            String
+  summary          String?
+  totalPrice       Float
+  currency         String      @default("EUR")
+  inclusions       String[]
+  exclusions       String[]
+  durationText     String?
+  validityDate     DateTime?
+  notes            String?
+  status           OfferStatus @default(DRAFT)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  sentAt           DateTime?
+
+  payments         Payment[]
+}
+
+model Payment {
+  id               String        @id @default(uuid())
+  travelRequestId  String
+  travelRequest    TravelRequest @relation(fields: [travelRequestId], references: [id])
+  offerId          String?
+  offer            Offer?        @relation(fields: [offerId], references: [id])
+  stripeSessionId  String?
+  amount           Float
+  currency         String        @default("EUR")
+  paymentType      String?
+  status           PaymentStatus @default(PENDING)
+  paidAt           DateTime?
+  createdAt        DateTime      @default(now())
+}
+
+model AdminNote {
+  id               String        @id @default(uuid())
+  travelRequestId  String
+  travelRequest    TravelRequest @relation(fields: [travelRequestId], references: [id])
+  createdByUserId  String
+  createdByUser    User          @relation(fields: [createdByUserId], references: [id])
+  note             String
+  createdAt        DateTime      @default(now())
+}
+
+model AuditLog {
+  id               String   @id @default(uuid())
+  actorUserId      String?
+  actorUser        User?    @relation(fields: [actorUserId], references: [id])
+  entityType       String
+  entityId         String
+  action           String
+  metadata         Json?
+  createdAt        DateTime @default(now())
+}
